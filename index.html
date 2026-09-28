@@ -357,7 +357,7 @@
   var LEVELS = ["U9","U11","U13","U16"];
   var levelLabel = {"U9":"ab U9","U11":"ab U11","U13":"ab U13","U16":"ab U16"};
 
-  var EXERCISES = {
+  var FALLBACK_EXERCISES = {
     warmup: [
       {t:"Komm mit, lauf weg", l:"U9", y:"InwDmelvcDA", d:"Im Kreis berührt ein Fänger von aussen jemanden und ruft „komm mit“ oder „lauf weg“. Beide laufen um den Kreis, wer zuerst die Lücke erreicht, bleibt stehen.", m:"Keins", v:"Mit/ohne Stock und Ball; Spieler sitzen oder stehen"},
       {t:"Tatzelwurm", l:"U9", y:"8axxoZIWWrU", d:"Ring-Formation: Ein Fänger muss eine Person fangen, während die anderen den Ring drehend schützen.", m:"Keins"},
@@ -427,11 +427,57 @@
     ]
   };
 
+  // Aktive Übungsdatenbank: startet mit dem mitgelieferten Snapshot, wird beim
+  // Laden durch die Live-Daten aus der coach-API ersetzt (Fallback bleibt, falls
+  // das coach-Backend offline ist).
+  var EXERCISES = FALLBACK_EXERCISES;
+
   var FOCUS_META = {
     passen:{label:"Passen"},
     schiessen:{label:"Schiessen"},
     ballfuehren:{label:"Ballführen"}
   };
+
+  // Interne Kategorie-Schlüssel -> coach-API kategorieSlug (Achtung: "ballführen" mit ü).
+  var SLUG = {warmup:"warmup", passen:"passen", schiessen:"schiessen", ballfuehren:"ballführen", spielen:"spielen"};
+  var LEVEL_SET = {U9:1, U11:1, U13:1, U16:1};
+
+  function ytId(v){
+    if(!v) return undefined;
+    var m = String(v).match(/(?:youtu\.be\/|[?&]v=)([\w-]{6,})/);
+    return m ? m[1] : v;
+  }
+
+  // Ein API-Drill -> internes Übungsobjekt {t,l,y,d,m,v}
+  function mapDrill(dr){
+    var mat = dr.material;
+    if(Array.isArray(mat)) mat = mat.join(", ");
+    var variation = dr.variation;
+    if(dr.achtung) variation = variation ? (variation + " · Achtung: " + dr.achtung) : ("Achtung: " + dr.achtung);
+    var lvl = dr.ab && LEVEL_SET[dr.ab] ? dr.ab : "U9";
+    return {t: dr.titel, l: lvl, y: ytId(dr.video), d: dr.text, m: mat || undefined, v: variation || undefined};
+  }
+
+  // Live-Daten aus coach laden und EXERCISES ersetzen (bei Fehler bleibt der Snapshot).
+  function ladeLiveDaten(){
+    return fetch("https://coach.grizzlys.club/api/drills?bereich=kleinfeld")
+      .then(function(r){ if(!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function(list){
+        if(!Array.isArray(list) || !list.length) throw new Error("leer");
+        var next = {warmup:[], passen:[], schiessen:[], ballfuehren:[], spielen:[]};
+        var slugToKey = {};
+        Object.keys(SLUG).forEach(function(k){ slugToKey[SLUG[k]] = k; });
+        list.forEach(function(dr){
+          var key = slugToKey[dr.kategorieSlug];
+          if(key && next[key]) next[key].push(mapDrill(dr));
+        });
+        // Nur übernehmen, wenn die für den Generator nötigen Kategorien gefüllt sind.
+        if(next.warmup.length && next.passen.length && next.schiessen.length && next.ballfuehren.length && next.spielen.length){
+          EXERCISES = next;
+        }
+      })
+      .catch(function(){ /* Snapshot behalten */ });
+  }
 
   var state = {level:null, focus:null, plan:null};
 
@@ -606,5 +652,9 @@
 
   goBtn.onclick = buildPlan;
   document.getElementById("year").textContent = new Date().getFullYear();
+
+  // Übungen live aus coach laden; wenn danach schon ein Plan sichtbar ist,
+  // wird er beim nächsten "Erstellen"/"andere" automatisch aus den Live-Daten gebaut.
+  ladeLiveDaten();
 })();
 </script>
