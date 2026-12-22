@@ -445,7 +445,8 @@
   function ytId(v){
     if(!v) return undefined;
     var m = String(v).match(/(?:youtu\.be\/|[?&]v=)([\w-]{6,})/);
-    return m ? m[1] : v;
+    if(m) return m[1];
+    return /^[\w-]{6,}$/.test(v) ? v : undefined;
   }
 
   // Ein API-Drill -> internes Übungsobjekt {t,l,y,d,m,v}
@@ -556,11 +557,14 @@
     renderPlan();
   }
 
-  function metaLine(ex){
-    var parts = [];
-    if(ex.m) parts.push("<b>Material:</b> " + ex.m);
-    if(ex.v) parts.push("<b>Variation:</b> " + ex.v);
-    return parts.join(" &nbsp;&middot;&nbsp; ");
+  function fillMetaLine(meta, ex){
+    [["Material:", ex.m], ["Variation:", ex.v]].forEach(function(part){
+      if(!part[1]) return;
+      if(meta.childNodes.length) meta.append(" \u00a0\u00b7\u00a0 ");
+      var label = document.createElement("b");
+      label.textContent = part[0];
+      meta.append(label, " " + part[1]);
+    });
   }
 
   function blockHtml(kindClass, tagText, tagClass, durText, levelText, ex, onReroll){
@@ -577,17 +581,22 @@
       '</div>' +
       '<div class="block-body">' +
         '<div class="block-text">' +
-          '<h3>' + ex.t + '</h3>' +
-          '<p>' + ex.d + '</p>' +
-          '<div class="meta">' + metaLine(ex) + '</div>' +
+          '<h3></h3>' +
+          '<p></p>' +
+          '<div class="meta"></div>' +
         '</div>' +
         (ex.y ?
-          '<a class="block-thumb" href="https://youtu.be/' + ex.y + '" target="_blank" rel="noopener" aria-label="Video ansehen: ' + ex.t + '">' +
+          '<a class="block-thumb" href="https://youtu.be/' + ex.y + '" target="_blank" rel="noopener">' +
             '<img src="https://img.youtube.com/vi/' + ex.y + '/mqdefault.jpg" alt="" loading="lazy">' +
             '<span class="play-badge">&#9654;</span>' +
           '</a>'
         : '') +
       '</div>';
+    // Übungstexte kommen aus coach: nur als Text einsetzen, nie als HTML.
+    div.querySelector("h3").textContent = ex.t;
+    div.querySelector("p").textContent = ex.d;
+    fillMetaLine(div.querySelector(".meta"), ex);
+    if(ex.y) div.querySelector(".block-thumb").setAttribute("aria-label", "Video ansehen: " + ex.t);
     div.querySelector(".reroll").onclick = onReroll;
     return div;
   }
