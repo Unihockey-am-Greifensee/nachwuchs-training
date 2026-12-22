@@ -468,8 +468,11 @@
         var slugToKey = {};
         Object.keys(SLUG).forEach(function(k){ slugToKey[SLUG[k]] = k; });
         list.forEach(function(dr){
-          var key = slugToKey[dr.kategorieSlug];
-          if(key && next[key]) next[key].push(mapDrill(dr));
+          // Eine Übung kann in mehreren Kategorien stehen. Die Antwort enthält auch Grossfeld-Übungen.
+          (dr.kategorien || []).forEach(function(kategorie){
+            var key = kategorie.bereich === "kleinfeld" && slugToKey[kategorie.kategorieSlug];
+            if(key) next[key].push(mapDrill(dr));
+          });
         });
         // Nur übernehmen, wenn die für den Generator nötigen Kategorien gefüllt sind.
         if(next.warmup.length && next.passen.length && next.schiessen.length && next.ballfuehren.length && next.spielen.length){
